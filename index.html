@@ -59,6 +59,7 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
 .ctrl{grid-area:ctrl;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .spinbox{text-align:center;font-size:11px;color:var(--muted)}
 #spin{display:block;width:84px;height:84px;touch-action:none;cursor:pointer;border-radius:50%}
+#spinReset{display:block;width:100%;min-height:28px;margin-top:4px;padding:0 2px;font-size:11px;white-space:nowrap}
 .mid{display:flex;flex-direction:column;gap:6px;min-width:0}
 .mid label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
 #power,#elev{width:100%;accent-color:var(--accent);height:28px;margin:0;touch-action:none}
@@ -68,7 +69,19 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
 .fine{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
 .fine button{flex:1;touch-action:none;white-space:nowrap;padding:0 4px}
 #shoot{font-family:var(--display);font-size:22px;width:76px;height:84px;background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
-.tools{grid-area:tools;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-content:start}
+.tools{grid-area:tools;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-content:start}
+.tools #hint{grid-column:span 2;border:2px solid var(--accent);font-weight:600}
+.hintbox{grid-column:ctrl-start/ctrl-end;grid-row:ctrl-start/tools-end;align-self:start;min-width:0;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:6px;background:var(--panel);border:2px solid var(--accent);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.45}
+.hintbox p{margin:0}
+.htop{display:flex;gap:8px;align-items:flex-start}
+.htop figure{margin:0;flex:none;text-align:center;font-size:11px;color:var(--muted);line-height:1.3}
+.htop canvas{display:block;width:70px;height:70px}
+.htext{flex:1;min-width:0}
+.htext b{display:block;font-family:var(--display);font-weight:400;font-size:17px;line-height:1.25;margin-bottom:2px}
+#hTip{color:var(--muted);font-size:12px}
+.hbtns{display:flex;gap:6px}
+.hbtns button{flex:1;min-width:0;padding:0 2px;font-size:13px;white-space:nowrap}
+.hbtns button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
 .tools button{font-size:13px;min-height:32px;padding:0 2px;white-space:nowrap}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}
 .row select{min-width:110px}
@@ -105,12 +118,18 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
   .ctrl{padding:4px 8px;gap:2px 8px}
   #spin{width:62px;height:62px}
   .spinbox{font-size:10px}
+  #spinReset{min-height:24px;margin-top:2px;font-size:10px}
   .mid{gap:2px}
   #power,#elev{height:22px}
   .fine button{min-height:28px;font-size:12px}
   #shoot{width:70px;height:64px;font-size:19px}
   .tools{gap:4px}
-  .tools button{min-height:28px;font-size:12px}
+  .tools button{min-height:28px;font-size:11.5px}
+  .hintbox{padding:5px 8px;gap:3px;font-size:12px;line-height:1.35}
+  .htop canvas{width:56px;height:56px}
+  .htext b{font-size:14px}
+  #hTip{font-size:11px}
+  .hbtns button{min-height:30px;font-size:12px}
 }
 #shoot.ff{font-size:16px;padding:0}
 </style>
@@ -140,7 +159,7 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
   <section class="ctrl">
     <div class="spinbox">
       <canvas id="spin" width="168" height="168" tabindex="0" aria-label="당점. 끌거나 화살표 키로 옮깁니다."></canvas>
-      <span id="spinLabel">중앙</span>
+      <button id="spinReset" disabled>당점 초기화</button>
     </div>
     <div class="mid">
       <label for="power"><span>힘</span><span id="powerVal">45</span></label>
@@ -159,6 +178,7 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
   </section>
 
   <nav class="tools">
+    <button id="hint">💡 힌트</button>
     <button id="guide" aria-pressed="true">예측: 짧게</button>
     <button id="replay">다시보기</button>
     <button id="trail" aria-pressed="false">궤적</button>
@@ -168,6 +188,22 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
     <button id="reset">새 게임</button>
     <button id="help">치는 법</button>
   </nav>
+
+  <section class="hintbox" id="hintBox" aria-label="힌트" hidden>
+    <div class="htop">
+      <figure id="hSpinFig"><canvas id="hSpin" width="168" height="168" role="img"></canvas>당점</figure>
+      <figure id="hThickFig"><canvas id="hThick" width="168" height="168" role="img"></canvas><span id="hThickCap">두께</span></figure>
+      <div class="htext" role="status" aria-live="polite"><b id="hTitle"></b><p id="hVals"></p></div>
+    </div>
+    <p id="hPath"></p>
+    <p id="hTip"></p>
+    <div class="hbtns">
+      <button id="hApply" class="primary">맞춰 놓기</button>
+      <button id="hTry">직접 해보기</button>
+      <button id="hNext">다른 길</button>
+      <button id="hClose">닫기</button>
+    </div>
+  </section>
 </main>
 
 <div class="modal" id="setModal" hidden>
@@ -186,7 +222,7 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
 <div class="modal" id="modal" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
     <h2 id="helpTitle">치는 법</h2>
-    <p>당구대를 누르거나 끌면 그쪽으로 큐가 향합니다. ‘미세’ 버튼으로 각도를 맞추고, 당점과 힘을 정한 뒤 ‘치기’를 누르세요. 공이 구르는 동안 같은 버튼으로 빨리감기를 켜고 끕니다.</p>
+    <p>당구대를 누르거나 끌면 그쪽으로 큐가 향합니다. ‘미세’ 버튼은 한 번에 0.05°씩 움직이고 길게 누르면 빨라집니다. 당점은 ‘당점 초기화’로 가운데로 되돌립니다. 각도를 맞추고, 당점과 힘을 정한 뒤 ‘치기’를 누르세요. 공이 구르는 동안 같은 버튼으로 빨리감기를 켜고 끕니다.</p>
     <h3>당점</h3>
     <p>위를 치면 밀어치기, 아래를 치면 끌어치기, 좌우를 치면 회전(시네루)이 걸려 쿠션에서 나가는 각이 달라집니다.</p>
     <h3>마세</h3>
@@ -200,6 +236,8 @@ canvas#table{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:
     <p>내 공이 두 번째 목적구에 닿기 전에 쿠션을 3번 이상 맞고, 두 공을 모두 맞히면 1점입니다.</p>
     <h3>포켓볼 (8볼)</h3>
     <p>첫 득점 공에 따라 단색(1~7)과 줄무늬(9~15)가 정해집니다. 내 공을 다 넣은 뒤 8번을 넣으면 승리합니다. 흰 공이 빠지거나 상대 공을 먼저 맞히면 파울이고, 상대가 흰 공을 원하는 곳에 놓습니다. 8번을 먼저 넣으면 집니다.</p>
+    <h3>힌트</h3>
+    <p>‘힌트’를 누르면 지금 배치에서 득점되는 길을 컴퓨터가 찾아 당점, 두께, 힘, 쿠션 순서를 알려 줍니다. ‘맞춰 놓기’는 설정을 대신 맞춰 주고, ‘직접 해보기’는 길을 남겨 둔 채 스스로 맞춰 보는 연습입니다. 마세를 쓰는 길은 찾지 않습니다.</p>
     <h3>다시보기와 궤적</h3>
     <p>샷이 끝나면 공이 지나간 길이 남습니다. 당구대를 한 번 누르면 조준은 그대로 두고 궤적만 사라지며, ‘궤적’으로 다시 봅니다. ‘다시보기’는 직전 샷을 한 번 더 보여줍니다.</p>
     <h3>연습 기능</h3>
@@ -360,6 +398,11 @@ let T, segs, balls, M, shot = null, undo = null;
 let replay = null, lastShot = null, showTrail = false;
 let aiToken = 0, aiTimer = 0, myPower = null;
 
+// 새 게임에서는 화면 갱신 없이 힌트만 지움
+function closeHintQuiet(){
+  if (typeof hint === 'undefined' || !hint) return;
+  hintToken++; clearTimeout(hintTimer); hint = null; renderHint();
+}
 function rack(){
   const {L,W,R} = T, mid = W/2;
   if (S.game === 'four') return [makeBall('white',L*0.125,mid), makeBall('red',L*0.25,mid), makeBall('red2',L*0.75,mid), makeBall('yellow',L*0.875,mid+0.09)];
@@ -381,6 +424,7 @@ function rack(){
 }
 
 function newGame(){
+  closeHintQuiet();
   T = TABLES[S.game]; segs = T.pockets ? railSegments(T) : [];
   aiToken++; clearTimeout(aiTimer); replay = null; lastShot = null; showTrail = false;
   if (myPower !== null){ S.power = myPower; myPower = null; }
@@ -440,7 +484,7 @@ function shoot(byAI){
   if (shot || replay || M.over || aiTurn() && byAI !== true) return;
   const cue = cueBall();
   undo = {balls:copyBalls(balls), M:JSON.parse(JSON.stringify(M)), params:params()};
-  S.move = false; showTrail = false;
+  closeHintQuiet(); S.move = false; showTrail = false;
   const start = copyBalls(balls);
   shot = newRun(balls, balls.indexOf(cue), params());
   shot.start = start;
@@ -453,6 +497,7 @@ let heldMsg = null;
 function startReplay(){
   if (shot || aiTurn() || !lastShot) return;
   if (replay){ endReplay(); return; }
+  closeHintQuiet();
   const list = copyBalls(lastShot.start);
   replay = newRun(list, lastShot.ci, lastShot.params);
   replay.list = list; showTrail = false; S.move = false;
@@ -793,6 +838,7 @@ function spinVisual(b,dt){
 
 let prevTime = 0;
 function frame(now){
+  checkHint();
   const dt = Math.min(0.05, (now-prevTime)/1000 || 0); prevTime = now;
   const run = shot || replay;
   let pull = 0.015 + (run ? run.params.power : S.power)/100*0.12;
@@ -823,8 +869,9 @@ function frame(now){
   const idle = !shot && !replay && !M.over, trailOn = showTrail && lastShot && !shot && !replay && !S.move;
   if (trailOn) drawTrail(lastShot.trail, lastShot.ci);
   else if (replay) drawTrail(replay.trail, replay.ci);
-  else if (idle && !S.move && !aiTurn()) drawAim();
+  else if (idle && !S.move && !aiTurn() && !(hint && hint.state !== 'try' && hint.state !== 'search')) drawAim();
   for (const b of list) if (b.on) drawBall(b);
+  if (idle && !trailOn && hint && hint.state !== 'search') drawHint(hint.state === 'try');
   if (idle && !aiTurn() && (M.hand || S.move)){
     ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.setLineDash([4,3]);
     for (const b of S.move ? balls : [balls[0]]) if (b.on){ ctx.beginPath(); ctx.arc(SX(b.x,b.y),SY(b.x,b.y),T.R*view.s+5,0,7); ctx.stroke(); }
@@ -832,7 +879,11 @@ function frame(now){
   }
   const cur = shot || replay;
   if (cur){ if (!cur.struck) drawCue(cur.cue, cur.params.angle, cur.params.elev, pull); }
-  else if (idle && !S.move && !trailOn) drawCue(cueBall(), S.angle, S.elev, pull);
+  else if (idle && !S.move && !trailOn){
+    const h = hint && hint.state === 'show' && hint.list[hint.i];
+    if (!h) drawCue(cueBall(), S.angle, S.elev, pull);
+    else drawCue(h.c.pos ? {x:h.c.pos[0], y:h.c.pos[1]} : cueBall(), h.c.angle, h.c.elev, 0.015 + h.c.power/100*0.12);
+  }
   requestAnimationFrame(frame);
 }
 
@@ -983,6 +1034,281 @@ function maybeAI(){
   }, S.fast ? 700 : 1200);
 }
 
+/* ───────── 힌트: 득점되는 길을 찾아 치는 법을 알려줌 ───────── */
+// state: search(찾는 중) → show(설명) → applied(맞춰 놓음) 또는 try(직접 연습)
+let hint = null, hintToken = 0, hintTimer = 0;
+const boardKey = () => [S.game,S.players,M.turn,M.shots].concat(balls.map(b => b.on ? b.x+':'+b.y : '-')).join();
+const hintOpen = () => !!hint && (hint.state === 'search' || hint.state === 'show');
+const pick = a => a[Math.random()*a.length|0];
+
+function hintCandidates(){
+  if (S.game === 'pool') return candidates(2);
+  const {R} = T, cue = cueBall(), three = S.game === 'three', long = three || finishing(M.turn);
+  const targets = balls.filter(b => b !== cue && (three || String(b.id).startsWith('red')));
+  return () => {
+    let angle;
+    if (Math.random() < (long ? 0.7 : 0.88)){
+      const t = pick(targets), d = Math.hypot(t.x-cue.x, t.y-cue.y);
+      angle = Math.atan2(t.y-cue.y, t.x-cue.x) + rnd(-1,1)*Math.asin(Math.min(1, 2*R/d))*0.97;
+    } else angle = rnd(0,6.2832);
+    let side, top;
+    do { side = pick([-0.75,-0.5,-0.25,0,0.25,0.5,0.75]); top = pick([-0.6,-0.3,0,0.3,0.6]); } while (Math.hypot(side,top) > 0.85);
+    return {angle, power:Math.round(long ? rnd(30,80) : rnd(18,62)), side, top, elev:0};
+  };
+}
+// 따라 하기 쉬운 정도: 회전이 적고 힘이 세지 않을수록 좋음
+const hardness = c => Math.abs(c.side)*0.9 + Math.abs(c.top)*0.5 + Math.max(0,c.power-50)/25;
+
+function findHint(){
+  if (locked() || M.over) return;
+  const token = ++hintToken; clearTimeout(hintTimer);
+  S.move = false; showTrail = false; drag = null;
+  hint = {state:'search', key:boardKey(), list:[], i:0}; say(''); syncUI(); renderHint();
+  if (isBreak()){
+    const gen = candidates(2), c = gen(0), cue = cueBall();
+    const apex = balls.filter(b => b !== cue).reduce((a,b) => Math.hypot(b.x-cue.x,b.y-cue.y) < Math.hypot(a.x-cue.x,a.y-cue.y) ? b : a);
+    Object.assign(c, {angle:Math.atan2(apex.y-cue.y, apex.x-cue.x), power:95, side:0, top:0});
+    hint.list = [{c, rate:null, info:analyze(c)}]; hint.state = 'show'; renderHint(); return;
+  }
+  const next = hintCandidates(), began = performance.now(), found = [];
+  const pool = S.game === 'pool', da = pool ? 0.2 : 0.4;
+  const nudges = [[da,0,0],[-da,0,0],[da/2,0,0],[-da/2,0,0],[0,3,0],[0,-3,0],[0,0,0.12],[0,0,-0.12]];
+  let i = 0, queue = null, k = 0;
+  const work = () => {
+    if (token !== hintToken) return;
+    const slice = performance.now();
+    while (performance.now() - slice < 14){
+      if (!queue){
+        const c = next(i++);
+        if (tryShot(c).ok) found.push({c, sure:0});
+        const used = performance.now() - began;
+        if (found.length >= (pool ? 24 : 90) || i >= 15000 || used > 4000 && (found.length >= (pool ? 3 : 8) || used > 8000)){
+          // 쉬운 것부터 골라, 조금 어긋나게 쳐도 들어가는지 확인
+          found.sort((a,b) => hardness(a.c) - hardness(b.c));
+          queue = found.slice(0, pool ? 20 : 48);
+        }
+      } else if (k < queue.length*nudges.length){
+        const f = queue[k/nudges.length|0], [a,p,q] = nudges[k%nudges.length]; k++;
+        const c = {...f.c, angle:f.c.angle + a*Math.PI/180, power:f.c.power+p, side:f.c.side+q, top:f.c.top};
+        if (tryShot(c).ok) f.sure++;
+      } else {
+        const rank = f => f.sure/nudges.length*5 - hardness(f.c);
+        // 목적구가 먼저 움직여 버리는 길(포켓볼은 다른 공을 거쳐 넣는 길)은 따라 하기 어려우니 뒤로
+        for (const f of queue){
+          f.info = analyze(f.c);
+          const first = f.info.hits[0];
+          const tricky = pool ? !(first && f.info.pockets.some(p => p.id === first.id)) : f.info.hits.some(h => h.moved);
+          f.rank = rank(f) - (tricky ? 1.5 : 0);
+        }
+        queue.sort((a,b) => b.rank - a.rank);
+        // 먼저 맞히는 공이나 쿠션 순서가 다른 길만 골라 최대 4개
+        const seen = new Set(), out = [];
+        for (const f of queue){
+          const info = f.info, sig = info.sig;
+          if (seen.has(sig)) continue;
+          seen.add(sig); out.push({c:f.c, rate:f.sure/nudges.length, info});
+          if (out.length === 4) break;
+        }
+        hint.list = out; hint.state = 'show'; renderHint(); return;
+      }
+    }
+    if (!queue) $('hVals').textContent = '득점되는 길 ' + found.length + '개 발견';
+    else $('hVals').textContent = '따라 하기 쉬운 길을 고르는 중';
+    hintTimer = setTimeout(work,0);
+  };
+  hintTimer = setTimeout(work,30);
+}
+
+// 고른 샷을 한 번 더 계산해 내 공이 지나는 길, 두께, 쿠션 순서를 기록
+function analyze(c){
+  const list = balls.map(b => ({...b})), cue = list[balls.indexOf(cueBall())];
+  if (c.pos){ cue.x = c.pos[0]; cue.y = c.pos[1]; }
+  const brk = isBreak(), table = tableFor(brk), pool = S.game === 'pool';
+  const info = {start:[cue.x,cue.y], pos:c.pos || null, path:[[cue.x,cue.y]], rails:[], hits:[], seq:[], pockets:[], cut:0, sig:''};
+  let vx = 0, vy = 0, done = false;
+  const mark = () => { const q = info.path[info.path.length-1]; if (Math.hypot(cue.x-q[0], cue.y-q[1]) > 0.002) info.path.push([cue.x,cue.y]); };
+  const scoring = h => S.game !== 'four' || String(h.id).startsWith('red');
+  const ev = {
+    ball(a,b){
+      const o = a === cue ? b : b === cue ? a : null;
+      if (!o || done || info.hits.some(h => h.id === o.id)) return;
+      mark();
+      const dx = o.x-cue.x, dy = o.y-cue.y, d = Math.hypot(dx,dy) || 1, v = Math.hypot(vx,vy) || 1;
+      const cross = (vx*dy - vy*dx)/(v*d);    // 양수면 목적구가 진행 방향 왼쪽 → 목적구의 오른쪽을 맞힘
+      const from = balls.find(q => q.id === o.id), home = [from.x,from.y];
+      const h = {id:o.id, x:o.x, y:o.y, home, moved:Math.hypot(o.x-home[0], o.y-home[1]) > T.R*0.5, at:[cue.x,cue.y], thick:1-Math.min(1,Math.abs(cross)), right:cross > 0, rails:info.rails.length};
+      info.hits.push(h); info.seq.push({hit:h});
+      if (!info.cut) info.cut = info.path.length;
+      if (!pool && info.hits.filter(scoring).length === 2) done = true;
+    },
+    rail(b){
+      if (b !== cue || done) return;
+      mark();
+      const short = Math.min(b.x, T.L-b.x) < Math.min(b.y, T.W-b.y);
+      const r = {at:[b.x,b.y], name:short ? '단' : '장'};
+      info.rails.push(r); info.seq.push({rail:r});
+    },
+    pocket(b){ info.pockets.push({id:b.id, at:[b.x,b.y]}); if (b === cue) done = true; }
+  };
+  hitBall(cue,{...c, brk});
+  for (let i=1; i<=40000; i++){
+    vx = cue.vx; vy = cue.vy;
+    step(table,list,segs,ev);
+    if (!done && i%20 === 0 && cue.on) mark();
+    if (done && !pool) break;
+    if (i%40 === 0 && !list.some(moving)) break;
+  }
+  if (!done && cue.on) mark();
+  info.sig = info.seq.slice(0, pool ? 1 : 12).map(e => e.hit ? 'b'+e.hit.id : e.rail.name).join('') + (pool ? '/' + info.pockets.map(p => p.id).join() : '');
+  return info;
+}
+
+const ballName = id => typeof id === 'number' ? id + '번' : {white:'흰 공', yellow:'노란 공', red:'빨간 공', red2:'빨간 공'}[id];
+const thickText = t => t < 0.09 ? '아주 얇게' : t > 0.93 ? '정면' : Math.min(7, Math.max(1, Math.round(t*8))) + '/8';
+const powerText = p => p < 30 ? '약하게' : p < 52 ? '보통' : p < 72 ? '조금 세게' : '세게';
+function spinText(side,top){
+  const m = Math.hypot(side,top);
+  if (m < 0.12) return '가운데';
+  const hour = (Math.round(Math.atan2(side,top)/(Math.PI/6)) + 12) % 12 || 12;
+  return hour + '시 방향 ' + (m < 0.4 ? '살짝' : m < 0.68 ? '중간' : '많이');
+}
+function tipText(c,info){
+  const out = [], h = info.hits[0];
+  if (S.game !== 'pool' && info.hits.some(x => x.moved)) out.push('흰 점선 원은 목적구가 먼저 움직인 뒤 맞는 자리예요.');
+  if (c.top > 0.2) out.push('윗당점이라 공을 맞힌 뒤 앞으로 밀고 나가요.');
+  else if (c.top < -0.2) out.push('아랫당점은 뒤로 도는 힘을 줘서, 맞힌 뒤 덜 나가거나 끌려와요.');
+  if (Math.abs(c.side) > 0.2) out.push((c.side > 0 ? '오른쪽' : '왼쪽') + ' 회전 때문에 쿠션에서 나가는 각이 달라져요.');
+  if (!out.length && h) out.push(h.thick < 0.35 ? '얇게 맞히면 내 공은 조금만 꺾이고 힘이 많이 남아요.' : h.thick > 0.65 ? '두껍게 맞히면 힘이 목적구로 많이 넘어가요.' : '절반 안팎 두께는 두 공이 힘을 나눠 가져요.');
+  return out.slice(0,2).join(' ');
+}
+
+function renderHint(){
+  const open = hintOpen();
+  $('hintBox').hidden = !open;
+  document.querySelector('.ctrl').hidden = document.querySelector('.tools').hidden = open;
+  if (!open) return;
+  const searching = hint.state === 'search', cur = hint.list[hint.i];
+  $('hSpinFig').hidden = $('hThickFig').hidden = !cur;
+  $('hApply').hidden = $('hTry').hidden = !cur;
+  $('hNext').hidden = searching || hint.list.length === 1;
+  $('hNext').textContent = cur ? '다른 길 ' + (hint.i+1) + '/' + hint.list.length : '다시 찾기';
+  $('hClose').textContent = searching ? '그만 찾기' : '닫기';
+  if (!cur){
+    $('hTitle').textContent = searching ? '길을 찾는 중…' : '득점되는 길을 못 찾았어요';
+    $('hVals').textContent = searching ? '몇 초 걸려요' : '어려운 배치예요. 다시 찾거나 수비를 생각해 보세요.';
+    $('hPath').textContent = $('hTip').textContent = '';
+    return;
+  }
+  const {c,info,rate} = cur, h = info.hits[0], brk = isBreak(), pool = S.game === 'pool';
+  const second = info.hits.filter(x => S.game !== 'four' || String(x.id).startsWith('red'))[1];
+  const level = rate === null ? '' : rate >= 0.6 ? '여유 있음' : rate >= 0.3 ? '보통' : '정밀하게';
+  let title;
+  if (brk) title = '브레이크 샷';
+  else if (!h) title = '공 맞히기';
+  else if (pool){
+    const got = info.pockets.filter(p => p.id !== 0).map(p => p.id);
+    const goal = !got.length ? ' 맞히기' : got.length === 1 && got[0] === h.id ? ' 넣기' : ' 맞혀 ' + got.map(ballName).join(', ') + ' 넣기';
+    title = (h.rails ? '쿠션 먼저, ' : '') + ballName(h.id) + goal;
+  } else if (h.rails) title = '빈쿠션: 쿠션 ' + h.rails + '번 먼저';
+  else {
+    const n = second ? second.rails : 0;
+    title = ballName(h.id) + ' 먼저' + (n ? ', 쿠션 ' + n + '번' : ', 바로 맞히기');
+  }
+  $('hTitle').textContent = title;
+  $('hVals').innerHTML = '힘 <strong>' + c.power + '</strong> (' + powerText(c.power) + ')<br>당점 ' + spinText(c.side,c.top) + (level ? '<br>난이도: ' + level : '');
+  // 쿠션 순서
+  let n = 0;
+  const words = info.seq.slice(0, pool ? 4 : 14).map(e => e.rail ? e.rail.name : (pool ? ballName(e.hit.id) : '①②③'[n++] + ' ' + ballName(e.hit.id)));
+  const way = brk ? '맨 앞 공을 정면으로, 당점은 가운데에 두고 세게 치세요.'
+    : pool ? (info.pockets.some(p => p.id !== 0) ? '초록 원이 공이 들어가는 포켓이에요.' : '')
+    : '순서: ' + words.join(' → ') + (info.rails.length ? '  (장=긴 쿠션, 단=짧은 쿠션)' : '');
+  $('hPath').textContent = (info.pos ? '흰 공을 점선 자리에 놓고 치세요. ' : '') + way;
+  $('hTip').textContent = brk ? '' : tipText(c,info);
+  drawHintSpin(c); drawHintThick(h);
+}
+function drawHintSpin(c){
+  const g = $('hSpin').getContext('2d'), m = 84, r = 78;
+  g.clearRect(0,0,168,168);
+  g.fillStyle = '#efe9da'; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(m,m,r,0,7); g.fill(); g.stroke();
+  g.beginPath(); g.arc(m,m,r*0.62,0,7); g.moveTo(m-r,m); g.lineTo(m+r,m); g.moveTo(m,m-r); g.lineTo(m,m+r); g.stroke();
+  g.fillStyle = '#1d5fd1'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(m+c.side*r*0.62, m-c.top*r*0.62, 18, 0, 7); g.fill(); g.stroke();
+  $('hSpin').setAttribute('aria-label', '당점 ' + spinText(c.side,c.top));
+}
+// 큐 뒤에서 본 모습: 색 공이 목적구, 흰 점선이 맞는 순간의 내 공
+function drawHintThick(h){
+  $('hThickFig').hidden = !h;
+  if (!h) return;
+  const g = $('hThick').getContext('2d'), r = 40, off = (1-h.thick)*2*r*(h.right ? 1 : -1), ox = 84 - off/2, y = 84;
+  g.clearRect(0,0,168,168);
+  g.fillStyle = trailColor(h.id); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 2; g.beginPath(); g.arc(ox,y,r,0,7); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(ox+off,y,r,0,7); g.fill();
+  g.strokeStyle = '#1d5fd1'; g.lineWidth = 4; g.setLineDash([9,6]); g.beginPath(); g.arc(ox+off,y,r,0,7); g.stroke(); g.setLineDash([]);
+  const text = thickText(h.thick) + (h.thick > 0.93 ? '' : h.right ? ' 오른쪽' : ' 왼쪽');
+  $('hThickCap').textContent = text;
+  $('hThick').setAttribute('aria-label', '두께 ' + text);
+}
+
+function drawHint(faint){
+  const cur = hint.list[hint.i]; if (!cur) return;
+  const {info} = cur, s = view.s, r = T.R*s, color = '#7dffb0';
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const pts = info.path;
+  const max = S.game === 'pool' && info.cut ? length(pts.slice(0,info.cut)) + 0.6 : Infinity;
+  if (faint) ctx.setLineDash([7,5]);
+  trace(pts,max,'rgba(0,0,0,.45)',4.5); trace(pts,max,color,2.4); ctx.setLineDash([]);
+  const ring = (p,c,rad,dash) => { ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.setLineDash(dash); ctx.beginPath(); ctx.arc(SX(...p),SY(...p),rad,0,7); ctx.stroke(); ctx.setLineDash([]); };
+  if (info.pos) ring(info.pos,'#ffffff',r+2,[4,3]);
+  if (info.hits[0]) ring(info.hits[0].at,'#ffffff',r,[]);
+  const tag = (x,y,text,bg) => {
+    ctx.fillStyle = bg; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x,y,8,0,7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0b1a12'; ctx.font = '600 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text,x,y+0.5);
+  };
+  if (S.game !== 'pool') info.rails.slice(0,12).forEach((q,i) => tag(SX(...q.at),SY(...q.at),i+1,color));
+  else for (const p of info.pockets) if (p.id !== 0) ring(p.at,color,Math.max(10,r*1.4),[]);
+  const marked = S.game === 'pool' ? info.hits.slice(0,1) : info.hits.slice(0,3);
+  marked.forEach((h,i) => {
+    const x = SX(...h.home), y = SY(...h.home); ring(h.home,color,r+4,[3,3]);
+    if (h.moved) ring([h.x,h.y],'rgba(255,255,255,.8)',r,[2,3]);     // 밀려 간 자리에서 맞는 경우
+    if (S.game !== 'pool') tag(x+r+8,y-r-8,'①②③'[i],'#ffffff');
+  });
+  ctx.restore();
+}
+
+function closeHint(){
+  if (!hint) return;
+  hintToken++; clearTimeout(hintTimer); hint = null; renderHint(); syncUI();
+}
+// 설정을 바꾸거나 공 배치가 달라지면 힌트를 지움
+function checkHint(){
+  if (!hint) return;
+  if (shot || replay || M.over || hint.key !== boardKey()) return closeHint();
+  if (hint.state === 'applied'){
+    const c = hint.list[hint.i].c;
+    if (['angle','power','side','top','elev'].some(k => S[k] !== c[k])) closeHint();
+  }
+}
+$('hint').addEventListener('click', findHint);
+$('hClose').addEventListener('click', closeHint);
+$('hNext').addEventListener('click', () => {
+  if (!hint) return;
+  if (!hint.list.length) return findHint();
+  hint.i = (hint.i+1) % hint.list.length; renderHint();
+});
+$('hApply').addEventListener('click', () => {
+  const cur = hint && hint.list[hint.i]; if (!cur) return;
+  const {angle,power,side,top,elev,pos} = cur.c;
+  if (pos){ balls[0].x = pos[0]; balls[0].y = pos[1]; }
+  Object.assign(S,{angle,power,side,top,elev});
+  hint.state = 'applied'; hint.key = boardKey(); renderHint(); say('맞춰 놓았어요. 치기를 누르면 이대로 칩니다.','good'); syncUI();
+});
+$('hTry').addEventListener('click', () => {
+  const cur = hint && hint.list[hint.i]; if (!cur) return;
+  const {c,info} = cur, h = info.hits[0];
+  if (c.pos){ balls[0].x = c.pos[0]; balls[0].y = c.pos[1]; }
+  hint.state = 'try'; hint.key = boardKey(); renderHint();
+  say('힘 ' + c.power + ' · 당점 ' + spinText(c.side,c.top) + (h && !isBreak() ? ' · 두께 ' + thickText(h.thick) : '')); syncUI();
+});
+
 /* ───────── 소리 ───────── */
 let ac = null, lastClick = 0;
 function audio(){
@@ -1027,6 +1353,7 @@ function syncUI(){
   $('shoot').textContent = rolling ? (S.fast ? '보통 속도' : '빨리감기') : '치기';
   $('shoot').classList.toggle('ff', rolling);
   $('move').hidden = !solo; $('retry').hidden = !solo;
+  $('hint').disabled = busy || M.over;
   $('move').disabled = busy || M.over; $('move').setAttribute('aria-pressed', S.move);
   $('retry').disabled = busy || !undo;
   $('replay').disabled = !lastShot || !!shot || aiTurn(); $('replay').textContent = replay ? '그만 보기' : '다시보기';
@@ -1049,8 +1376,7 @@ function drawSpin(){
   sctx.beginPath(); sctx.arc(c,c,r*0.62,0,7); sctx.moveTo(c-r,c); sctx.lineTo(c+r,c); sctx.moveTo(c,c-r); sctx.lineTo(c,c+r); sctx.stroke();
   sctx.fillStyle = '#1d5fd1'; sctx.strokeStyle = '#fff'; sctx.lineWidth = 4;
   sctx.beginPath(); sctx.arc(c+S.side*r*0.62, c-S.top*r*0.62, 17, 0, 7); sctx.fill(); sctx.stroke();
-  const v = S.top > 0.2 ? '상' : S.top < -0.2 ? '하' : '', h = S.side > 0.2 ? '우' : S.side < -0.2 ? '좌' : '';
-  $('spinLabel').textContent = '당점 ' + (v+h || '중앙');
+  $('spinReset').disabled = locked() || Math.hypot(S.side,S.top) < 0.01;
 }
 function setSpin(x,y){
   const l = Math.hypot(x,y); if (l > 1){ x /= l; y /= l; }
@@ -1063,6 +1389,10 @@ function spinPointer(e){
   const b = spinCv.getBoundingClientRect(), k = b.width/2*0.62;
   setSpin((e.clientX-b.left-b.width/2)/k, -(e.clientY-b.top-b.height/2)/k);
 }
+$('spinReset').addEventListener('click', () => {
+  if (locked()) return;
+  hideTrail(); S.side = 0; S.top = 0; drawSpin();
+});
 spinCv.addEventListener('pointerdown', e => { spinCv.setPointerCapture(e.pointerId); spinPointer(e); });
 spinCv.addEventListener('pointermove', e => { if (spinCv.hasPointerCapture(e.pointerId)) spinPointer(e); });
 spinCv.addEventListener('keydown', e => {
@@ -1083,6 +1413,7 @@ function tablePointer(e){
 }
 cv.addEventListener('pointerdown', e => {
   if (locked() || M.over) return;
+  if (hintOpen()){ closeHint(); return; }
   const dismiss = showTrail && !!lastShot;
   hideTrail();
   cv.setPointerCapture(e.pointerId);
@@ -1106,13 +1437,18 @@ cv.addEventListener('pointermove', e => {
 const drop = () => { if (drag){ drag = null; save(); } };
 cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
 
-const FINE = Math.PI/180*0.2;
+const FINE = Math.PI/180*0.05;   // 미세 버튼 한 번에 0.05°
 for (const [id,dir] of [['aimL',1],['aimR',-1]]){
   let timer = null, n = 0;
-  const turn = () => { if (!locked()){ hideTrail(); S.angle += dir*FINE*(n > 14 ? 4 : 1); } n++; };
-  const stop = () => { clearInterval(timer); timer = null; };
+  // 처음에는 0.05°씩, 계속 누르고 있으면 0.2°, 0.8°씩
+  const turn = () => { if (!locked()){ hideTrail(); S.angle += dir*FINE*(n > 30 ? 16 : n > 12 ? 4 : 1); } n++; };
+  const stop = () => { clearTimeout(timer); timer = null; };
   const el = $(id);
-  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); stop(); n = 0; turn(); timer = setInterval(turn,90); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); stop(); n = 0; turn();
+    // 잠깐 눌렀다 떼면 한 칸만 움직이도록 반복은 조금 뒤에 시작
+    const again = wait => { timer = setTimeout(() => { turn(); again(90); }, wait); };
+    again(350);
+  });
   for (const ev of ['pointerup','pointercancel','lostpointercapture']) el.addEventListener(ev, stop);
   el.addEventListener('click', e => { if (e.detail === 0){ n = 0; turn(); } });
 }
@@ -1125,10 +1461,11 @@ $('shoot').addEventListener('click', () => {
 addEventListener('keydown', e => {
   if (!$('modal').hidden || !$('setModal').hidden){ if (e.key === 'Escape') $('modal').hidden = $('setModal').hidden = true; return; }
   if (e.target.matches('input,select')) return;
+  if (hintOpen()){ if (e.key === 'Escape') closeHint(); return; }
   if (e.key === ' ' && !e.target.matches('button')){ e.preventDefault(); shoot(); }
   if (locked()) return;
   if (e.key.startsWith('Arrow')) hideTrail();
-  const f = e.shiftKey ? FINE*0.25 : FINE*2.5;
+  const f = e.shiftKey ? FINE : FINE*10;
   if (e.key === 'ArrowLeft'){ e.preventDefault(); S.angle += f; }
   if (e.key === 'ArrowRight'){ e.preventDefault(); S.angle -= f; }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown'){ e.preventDefault(); S.power = Math.max(1,Math.min(100,S.power+(e.key === 'ArrowUp' ? 3 : -3))); $('power').value = S.power; $('powerVal').textContent = S.power; }
@@ -1149,7 +1486,7 @@ $('reset').addEventListener('click', () => guard('reset', newGame));
 $('guide').addEventListener('click', () => { S.aim = (S.aim+1)%3; syncUI(); });
 $('elev').addEventListener('input', e => { S.elev = +e.target.value; $('elevVal').textContent = S.elev + '°'; hideTrail(); });
 $('replay').addEventListener('click', startReplay);
-$('trail').addEventListener('click', () => { showTrail = !showTrail; S.move = false; syncUI(); });
+$('trail').addEventListener('click', () => { closeHint(); showTrail = !showTrail; S.move = false; syncUI(); });
 for (const id of ['t0','t1']) $(id).innerHTML = [3,5,8,10,15,20,25,30].map(n => '<option value="'+n+'">'+n+'점</option>').join('');
 $('settings').addEventListener('click', () => {
   const two = S.players === 2, carom = S.game !== 'pool';
@@ -1171,7 +1508,7 @@ $('setApply').addEventListener('click', () => {
   if (restart){ newGame(); } else syncUI();
 });
 $('setModal').addEventListener('click', e => { if (e.target === $('setModal')) $('setModal').hidden = true; });
-$('move').addEventListener('click', () => { S.move = !S.move; showTrail = false; say(S.move ? '공을 끌어 옮기세요. 다 옮기면 버튼을 다시 누르세요.' : ''); syncUI(); });
+$('move').addEventListener('click', () => { closeHint(); S.move = !S.move; showTrail = false; say(S.move ? '공을 끌어 옮기세요. 다 옮기면 버튼을 다시 누르세요.' : ''); syncUI(); });
 $('retry').addEventListener('click', () => {
   if (!undo || locked()) return;
   balls = undo.balls; M = undo.M;
